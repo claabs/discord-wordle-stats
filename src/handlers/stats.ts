@@ -1,12 +1,12 @@
 import stdev from '@stdlib/stats-base-stdev';
 import { channelMention, MessageFlags, TextChannel, userMention } from 'discord.js';
 
-import { assertTextChannel, canSendMessage, isScoreSummaryMessage } from './utils.ts';
 import { isDev, onlyCache } from '../config.ts';
 import {
   addNicknames,
   addResults,
   getAllNicknamesIn,
+  getChannelSettings,
   getLastMessageId,
   getLatestStatSummary,
   getResults,
@@ -14,6 +14,7 @@ import {
   setLastMessageId,
   setLatestStatSummary,
 } from '../data.ts';
+import { assertTextChannel, canSendMessage, isScoreSummaryMessage } from './utils.ts';
 
 import type {
   ChannelType,
@@ -29,7 +30,9 @@ import type { NicknameEntry, ResultDoc, UserStats, Winner } from '../data.ts';
 // Points assigned for a failed Wordle attempt (X)
 const DEFAULT_FAIL_SCORE = 7;
 
-type SortMode = 'average' | 'confidence';
+const DEFAULT_MIN_PLAYS = 0;
+
+export type SortMode = 'average' | 'confidence';
 
 /**
  * parse lines like: "👑 3/6: @nobody" or "4/6: @whatever @whatsup"
@@ -229,6 +232,8 @@ async function calculateAverageScores(
   results: ResultDoc[],
   guildId: string,
   failScore: number,
+  minPlays: number,
+  playerBlocklist: string[],
 ): Promise<UserStats[]> {
   const tempUserStats = new Map<
     string,
@@ -277,24 +282,27 @@ async function calculateAverageScores(
     }
   }
 
-  const userStats = tempUserStats.entries().map(([userId, v]): UserStats => {
-    const average = v.sum / v.count;
-    let scoreStdev = stdev(v.scores.length, 1, v.scores, 1);
-    if (Number.isNaN(scoreStdev)) {
-      scoreStdev = 2; // Realistic fallback for Wordle, can be fine-tuned.
-    }
-    const upperBound = Math.min(average + 1.96 * (scoreStdev / Math.sqrt(v.count)), 7); // 95% upper bound. max 7
+  const userStats = tempUserStats
+    .entries()
+    .filter(([userId, v]) => v.count >= minPlays && !playerBlocklist.includes(userId))
+    .map(([userId, v]): UserStats => {
+      const average = v.sum / v.count;
+      let scoreStdev = stdev(v.scores.length, 1, v.scores, 1);
+      if (Number.isNaN(scoreStdev)) {
+        scoreStdev = 2; // Realistic fallback for Wordle, can be fine-tuned.
+      }
+      const upperBound = Math.min(average + 1.96 * (scoreStdev / Math.sqrt(v.count)), 7); // 95% upper bound. max 7
 
-    return {
-      sum: v.sum,
-      count: v.count,
-      failCount: v.failCount,
-      average,
-      upperBound,
-      userIdOrNickname: userId,
-      isNickname: v.isNickname,
-    };
-  });
+      return {
+        sum: v.sum,
+        count: v.count,
+        failCount: v.failCount,
+        average,
+        upperBound,
+        userIdOrNickname: userId,
+        isNickname: v.isNickname,
+      };
+    });
 
   return [...userStats];
 }
@@ -327,10 +335,21 @@ export async function handleStats(
   if (historyDays !== undefined && historyDays < 0)
     throw new Error('history-days must be positive');
 
-  const failScore = interaction.options.getInteger('fail-score', false) ?? DEFAULT_FAIL_SCORE;
+  const channelSettings = await getChannelSettings(guildId, channelId);
 
+  const failScore =
+    interaction.options.getInteger('fail-score', false) ??
+    channelSettings?.failScore ??
+    DEFAULT_FAIL_SCORE;
   const sortMode: SortMode =
-    (interaction.options.getString('sort-mode', false) as SortMode | undefined) ?? 'confidence';
+    (interaction.options.getString('sort-mode', false) as SortMode | undefined) ??
+    channelSettings?.sortMode ??
+    'confidence';
+  const minPlays =
+    interaction.options.getInteger('min-plays', false) ??
+    channelSettings?.minPlays ??
+    DEFAULT_MIN_PLAYS;
+  const playerBlocklist = channelSettings?.playerBlocklist ?? [];
 
   await interaction.deferReply({
     flags: isDev ? MessageFlags.Ephemeral : undefined,
@@ -345,7 +364,13 @@ export async function handleStats(
   const unresolvedNicknames = onlyCache ? [] : await matchNicknames(results, guildId, channel);
 
   logger.info({ resultsCount: results.length }, 'Calculating scores for leaderboard');
-  const userStats = await calculateAverageScores(results, guildId, failScore);
+  const userStats = await calculateAverageScores(
+    results,
+    guildId,
+    failScore,
+    minPlays,
+    playerBlocklist,
+  );
 
   await setLatestStatSummary({
     guildId,
@@ -434,8 +459,20 @@ export async function handleResultsMessageCreated(
 
   await matchNicknames(results, guildId, channel);
 
+  const channelSettings = await getChannelSettings(guildId, channelId);
+
+  const failScore = channelSettings?.failScore ?? DEFAULT_FAIL_SCORE;
+  const minPlays = channelSettings?.minPlays ?? DEFAULT_MIN_PLAYS;
+  const playerBlocklist = channelSettings?.playerBlocklist ?? [];
+
   logger.info({ resultsCount: results.length }, 'Calculating scores for ranking change');
-  const newUserStats = await calculateAverageScores(results, guildId, DEFAULT_FAIL_SCORE);
+  const newUserStats = await calculateAverageScores(
+    results,
+    guildId,
+    failScore,
+    minPlays,
+    playerBlocklist,
+  );
 
   await setLatestStatSummary({
     guildId,

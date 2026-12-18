@@ -24,14 +24,16 @@ export const statsCommand = new SlashCommandBuilder()
       .setDescription(
         'Number of days back the message history should be read. Defaults to read until 2025-05-01.',
       )
+      .setMinValue(0)
       .setRequired(false),
   )
   .addIntegerOption((option) =>
     option
       .setName('fail-score')
       .setDescription(
-        'How many a points a failed Wordle attempt (X/6) should count as. Defaults to 7.',
+        'The score a failed Wordle attempt (X/6) should count as. Defaults to your channel settings, then 7.',
       )
+      .setMinValue(0)
       .setRequired(false),
   )
   .addStringOption((option) =>
@@ -41,7 +43,18 @@ export const statsCommand = new SlashCommandBuilder()
         { name: 'Average', value: 'average' },
         { name: 'Confidence', value: 'confidence' },
       )
-      .setDescription('Sort by average or 95% confidence upper bound. Defaults to confidence.')
+      .setDescription(
+        'Sort by average or 95% confidence upper bound. Defaults to your channel settings, then confidence.',
+      )
+      .setRequired(false),
+  )
+  .addIntegerOption((option) =>
+    option
+      .setName('min-plays')
+      .setDescription(
+        'Minimum number of plays to be on the leaderboard. Defaults to your channel settings, then 0.',
+      )
+      .setMinValue(0)
       .setRequired(false),
   );
 
@@ -84,11 +97,96 @@ export const nicknameCommand = new SlashCommandBuilder()
       ),
   );
 
+export const settingsCommand = new SlashCommandBuilder()
+  .setName('settings')
+  .setDescription('Manage channel settings for the channel this command is run in')
+  .addSubcommand((sub) =>
+    sub
+      .setName('set')
+      .setDescription('Set channel setting default')
+      .addIntegerOption((option) =>
+        option
+          .setName('fail-score')
+          .setDescription('The score a failed Wordle attempt (X/6) should count as. Defaults to 7.')
+          .setMinValue(0)
+          .setRequired(false),
+      )
+      .addStringOption((option) =>
+        option
+          .setName('sort-mode')
+          .setDescription('Sort by average or 95% confidence upper bound. Defaults to confidence.')
+          .addChoices(
+            { name: 'Average', value: 'average' },
+            { name: 'Confidence', value: 'confidence' },
+          )
+          .setRequired(false),
+      )
+      .addIntegerOption((option) =>
+        option
+          .setName('min-plays')
+          .setDescription('Minimum number of plays to be on the leaderboard. Defaults to 0.')
+          .setMinValue(0)
+          .setRequired(false),
+      ),
+  )
+  .addSubcommandGroup((group) =>
+    group
+      .setName('unset')
+      .setDescription('Reset channel setting to application default')
+      .addSubcommand((sub) =>
+        sub
+          .setName('fail-score')
+          .setDescription(
+            'The score a failed Wordle attempt (X/6) should count as. Defaults to 7.',
+          ),
+      )
+      .addSubcommand((sub) =>
+        sub
+          .setName('sort-mode')
+          .setDescription('Sort by average or 95% confidence upper bound. Defaults to confidence.'),
+      )
+      .addSubcommand((sub) =>
+        sub
+          .setName('min-plays')
+          .setDescription('Minimum number of plays to be on the leaderboard. Defaults to 0.'),
+      ),
+  )
+  .addSubcommandGroup((group) =>
+    group
+      .setName('blocklist')
+      .setDescription('Manage the list of players that will be excluded from the leaderboard')
+      .addSubcommand((sub) =>
+        sub
+          .setName('add')
+          .setDescription('Add a player to the blocklist')
+          .addUserOption((option) =>
+            option
+              .setName('user')
+              .setDescription('The player to add to the blocklist')
+              .setRequired(true),
+          ),
+      )
+      .addSubcommand((sub) =>
+        sub
+          .setName('remove')
+          .setDescription('Remove a player from the blocklist')
+          .addUserOption((option) =>
+            option
+              .setName('user')
+              .setDescription('The player to remove from the blocklist')
+              .setRequired(true),
+          ),
+      ),
+  )
+  .addSubcommand((sub) =>
+    sub.setName('show').setDescription('Display the current channel settings'),
+  );
+
 export const inviteCommand = new SlashCommandBuilder()
   .setName('invite')
   .setDescription('Get an invite link');
 
-const commands = [statsCommand, nicknameCommand, inviteCommand];
+const commands = [statsCommand, nicknameCommand, settingsCommand, inviteCommand];
 
 export async function deployCommands(clientId: string): Promise<void> {
   const rest = new REST().setToken(botToken);

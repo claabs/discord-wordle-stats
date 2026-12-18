@@ -1,7 +1,7 @@
 import { MessageFlags, userMention } from 'discord.js';
 
-import { assertModerator } from './utils.ts';
 import { addNickname, getAllUserNicknames, removeNickname } from '../data.ts';
+import { assertModerator } from './utils.ts';
 
 import type { ChatInputCommandInteraction } from 'discord.js';
 import type { Logger } from 'pino';

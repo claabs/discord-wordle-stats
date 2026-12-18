@@ -1,7 +1,13 @@
 // Require the necessary discord.js classes
 import { Client, Events, GatewayIntentBits, MessageFlags } from 'discord.js';
 
-import { deployCommands, inviteCommand, nicknameCommand, statsCommand } from './commands.ts';
+import {
+  deployCommands,
+  inviteCommand,
+  nicknameCommand,
+  settingsCommand,
+  statsCommand,
+} from './commands.ts';
 import { botToken } from './config.ts';
 import { handleInvite } from './handlers/invite.ts';
 import {
@@ -9,6 +15,12 @@ import {
   handleListNicknames,
   handleRemoveNickname,
 } from './handlers/nickname.ts';
+import {
+  handleBlocklist,
+  handleSetSettings,
+  handleShowSettings,
+  handleUnsetSettings,
+} from './handlers/settings.ts';
 import { handleResultsMessageCreated, handleStats } from './handlers/stats.ts';
 import { canSendMessage, generateInviteUrl, isScoreSummaryMessage } from './handlers/utils.ts';
 import { baseLogger } from './logger.ts';
@@ -73,6 +85,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
       if (sub === 'add') await handlerWrap(handleAddNickname, interaction);
       else if (sub === 'remove') await handlerWrap(handleRemoveNickname, interaction);
       else if (sub === 'list') await handlerWrap(handleListNicknames, interaction);
+    } else if (interaction.commandName === settingsCommand.name) {
+      const group = interaction.options.getSubcommandGroup();
+      const sub = interaction.options.getSubcommand();
+      if (sub === 'show') await handlerWrap(handleShowSettings, interaction);
+      else if (sub === 'set') await handlerWrap(handleSetSettings, interaction);
+      else if (group === 'unset') await handlerWrap(handleUnsetSettings, interaction);
+      else if (group === 'blocklist') await handlerWrap(handleBlocklist, interaction);
     } else if (interaction.commandName === inviteCommand.name) {
       await handlerWrap(handleInvite, interaction);
     }

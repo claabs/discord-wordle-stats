@@ -8,6 +8,7 @@ import { dataPath } from './config.ts';
 import { baseLogger as logger } from './logger.ts';
 
 import type { UserNicknames } from './handlers/nickname.ts';
+import type { SortMode } from './handlers/stats.ts';
 
 PouchDB.plugin(PouchdbFind);
 
@@ -66,12 +67,21 @@ export interface StatSummaryDoc {
   userStats: UserStats[];
 }
 
+export interface ChannelSettingsDoc {
+  type: 'channelSettings';
+  guildId: string;
+  channelId: string;
+  failScore?: number;
+  sortMode?: SortMode;
+  minPlays?: number;
+  playerBlocklist?: string[];
+}
+
 export type NicknameEntry = Pick<NicknameDoc, 'nickname' | 'userId'>;
 
-const db = new PouchDB<ResultDoc | NicknameDoc | LastMessageDoc | StatSummaryDoc>(
-  path.join(dataPath, 'db'),
-  {},
-);
+const db = new PouchDB<
+  ResultDoc | NicknameDoc | LastMessageDoc | StatSummaryDoc | ChannelSettingsDoc
+>(path.join(dataPath, 'db'), {});
 
 await db.createIndex({ index: { fields: ['type', 'guildId', 'nickname'] } });
 await db.createIndex({ index: { fields: ['userId', 'type', 'guildId'] } });
@@ -95,6 +105,10 @@ function lastMessageId(guildId: string, channelId: string): string {
 
 function statSummaryId(guildId: string, channelId: string): string {
   return `statSummary:${guildId}:${channelId}`;
+}
+
+function channelSettingsId(guildId: string, channelId: string): string {
+  return `channelSettings:${guildId}:${channelId}`;
 }
 
 // Nickname helpers
@@ -292,6 +306,38 @@ export async function getLatestStatSummary(
   const id = statSummaryId(guildId, channelId);
   try {
     const res = await db.get<StatSummaryDoc>(id);
+    return res;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Does not automatically update an existing document if one exists and you don't pass in a _rev.
+ */
+export async function setChannelSettings(
+  doc: Omit<ChannelSettingsDoc, 'type'> | PouchDB.Core.ExistingDocument<ChannelSettingsDoc>,
+): Promise<void> {
+  if ('_rev' in doc) {
+    await db.put(doc, { force: true });
+    return;
+  }
+  const id = channelSettingsId(doc.guildId, doc.channelId);
+  const baseDoc: PouchDB.Core.Document<ChannelSettingsDoc> = {
+    _id: id,
+    type: 'channelSettings',
+    ...doc,
+  };
+  await db.put(baseDoc);
+}
+
+export async function getChannelSettings(
+  guildId: string,
+  channelId: string,
+): Promise<PouchDB.Core.ExistingDocument<ChannelSettingsDoc> | undefined> {
+  const id = channelSettingsId(guildId, channelId);
+  try {
+    const res = await db.get<ChannelSettingsDoc>(id);
     return res;
   } catch {
     return undefined;
