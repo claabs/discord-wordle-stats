@@ -2,7 +2,7 @@ import { format as formatDate, isValid as isValidDate, parse as parseDate } from
 import { MessageFlags, time, userMention } from 'discord.js';
 
 import { getChannelSettings, removeNickname, setChannelSettings } from '../data.ts';
-import { assertModerator } from './utils.ts';
+import { assertModerator, splitLongMessage } from './utils.ts';
 
 import type { ChatInputCommandInteraction } from 'discord.js';
 import type { Logger } from 'pino';
@@ -35,19 +35,31 @@ export async function handleShowSettings(
   if (settings?.playerBlocklist?.length) {
     for (const userId of settings.playerBlocklist) {
       contentLines.push(`- ${userMention(userId)}`);
-      if (contentLines.join('\n').length > 2000) {
-        contentLines.pop();
-        break;
-      }
     }
   } else {
     contentLines.push('- none');
   }
 
+  const contents = splitLongMessage(contentLines);
+
+  const replyContent = contents.shift();
+
+  if (!replyContent) {
+    throw new Error('No content to reply with');
+  }
+
   await interaction.reply({
-    content: contentLines.join('\n'),
+    content: replyContent,
     flags: MessageFlags.Ephemeral,
   });
+
+  for (const content of contents) {
+    // eslint-disable-next-line no-await-in-loop
+    await interaction.followUp({
+      content,
+      flags: MessageFlags.Ephemeral,
+    });
+  }
 }
 
 export async function handleRemoveNickname(

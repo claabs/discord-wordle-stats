@@ -59,3 +59,23 @@ export function generateInviteUrl(client: Client<true>): string {
     permissions: ['ViewChannel', 'ReadMessageHistory', 'SendMessages'],
   });
 }
+
+const MAX_MESSAGE_LENGTH = 2000;
+
+export function splitLongMessage(lines: string[]): string[] {
+  const messageContents: string[] = [];
+  let messageContent = '';
+  for (const rawLine of lines) {
+    const line = rawLine.slice(0, MAX_MESSAGE_LENGTH - 1);
+    if (messageContent.length + line.length <= MAX_MESSAGE_LENGTH) {
+      messageContent += `${line}\n`;
+    } else {
+      messageContents.push(messageContent.trimEnd());
+      messageContent = `${line}\n`;
+    }
+  }
+  if (messageContent) {
+    messageContents.push(messageContent.trimEnd());
+  }
+  return messageContents;
+}

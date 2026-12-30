@@ -14,7 +14,12 @@ import {
   setLastMessageId,
   setLatestStatSummary,
 } from '../data.ts';
-import { assertTextChannel, canSendMessage, isScoreSummaryMessage } from './utils.ts';
+import {
+  assertTextChannel,
+  canSendMessage,
+  isScoreSummaryMessage,
+  splitLongMessage,
+} from './utils.ts';
 
 import type {
   ChannelType,
@@ -418,24 +423,36 @@ export async function handleStats(
 
   if (unresolvedNicknames.length > 0) {
     contentLines.push(
-      `These nicknames need to be manually matched: ${unresolvedNicknames.map((n) => `\`${n}\``).join(', ')}.`,
+      `\nThese nicknames need to be manually matched:`,
+      ...unresolvedNicknames.map((nickname) => `- \`${nickname}\``),
     );
   }
 
-  const reactCtaMessage = canSendMessage(interaction.channel)
-    ? ''
-    : `-# btw, this bot can now reply to the daily results when the ranks change. Add the new Send Messages permission with /invite`;
-
-  // truncate to fit within Discord message limit
-  while (contentLines.join('\n').length > 2000 - reactCtaMessage.length) {
-    contentLines.pop();
+  if (canSendMessage(interaction.channel)) {
+    contentLines.push(
+      `-# btw, this bot can now reply to the daily results when the ranks change. Add the new Send Messages permission with /invite`,
+    );
   }
 
-  if (reactCtaMessage) contentLines.push(reactCtaMessage);
+  const contents = splitLongMessage(contentLines);
+
+  const editContent = contents.shift();
+
+  if (!editContent) {
+    throw new Error('No content to send in reply');
+  }
 
   await interaction.editReply({
-    content: contentLines.join('\n'),
+    content: editContent,
   });
+
+  for (const content of contents) {
+    // eslint-disable-next-line no-await-in-loop
+    await interaction.followUp({
+      content,
+      flags: isDev ? MessageFlags.Ephemeral : undefined,
+    });
+  }
 }
 
 export async function handleResultsMessageCreated(
@@ -573,12 +590,12 @@ export async function handleResultsMessageCreated(
 
   const contentLines = [`## Ranking order changed!`, ...statsLines];
 
-  // truncate to fit within Discord message limit
-  while (contentLines.join('\n').length > 2000) {
-    contentLines.pop();
-  }
+  const contents = splitLongMessage(contentLines);
 
   logger.debug('Replying to message');
 
-  msg.reply(contentLines.join('\n'));
+  for (const content of contents) {
+    // eslint-disable-next-line no-await-in-loop
+    await msg.reply(content);
+  }
 }

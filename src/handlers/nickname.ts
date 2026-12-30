@@ -1,7 +1,7 @@
 import { MessageFlags, userMention } from 'discord.js';
 
 import { addNickname, getAllUserNicknames, removeNickname } from '../data.ts';
-import { assertModerator } from './utils.ts';
+import { assertModerator, splitLongMessage } from './utils.ts';
 
 import type { ChatInputCommandInteraction } from 'discord.js';
 import type { Logger } from 'pino';
@@ -85,11 +85,20 @@ export async function handleListNicknames(
 
   for (const userNickname of userNicknames) {
     contentLines.push(formatUserNicknames(userNickname));
-    if (contentLines.join('\n').length > 2000) {
-      contentLines.pop();
-      break;
-    }
   }
 
-  await interaction.reply({ content: contentLines.join('\n'), flags: MessageFlags.Ephemeral });
+  const contents = splitLongMessage(contentLines);
+
+  const replyContent = contents.shift();
+
+  if (!replyContent) {
+    throw new Error('No content to reply with');
+  }
+
+  await interaction.reply({ content: replyContent, flags: MessageFlags.Ephemeral });
+
+  for (const content of contents) {
+    // eslint-disable-next-line no-await-in-loop
+    await interaction.followUp({ content, flags: MessageFlags.Ephemeral });
+  }
 }
