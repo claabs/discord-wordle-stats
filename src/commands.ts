@@ -127,6 +127,14 @@ export const settingsCommand = new SlashCommandBuilder()
           .setDescription('Minimum number of plays to be on the leaderboard. Defaults to 0.')
           .setMinValue(0)
           .setRequired(false),
+      )
+      .addStringOption((option) =>
+        option
+          .setName('min-date')
+          .setDescription(
+            'Earliest date for results to count on the leaderboard. Format YYYY-MM-DD (UTC).',
+          )
+          .setRequired(false),
       ),
   )
   .addSubcommandGroup((group) =>
@@ -149,6 +157,13 @@ export const settingsCommand = new SlashCommandBuilder()
         sub
           .setName('min-plays')
           .setDescription('Minimum number of plays to be on the leaderboard. Defaults to 0.'),
+      )
+      .addSubcommand((option) =>
+        option
+          .setName('min-date')
+          .setDescription(
+            'Earliest date for results to count on the leaderboard. Format YYYY-MM-DD (UTC).',
+          ),
       ),
   )
   .addSubcommandGroup((group) =>

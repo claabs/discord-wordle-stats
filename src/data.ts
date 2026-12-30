@@ -74,6 +74,7 @@ export interface ChannelSettingsDoc {
   failScore?: number;
   sortMode?: SortMode;
   minPlays?: number;
+  minDate?: string; // YYYY-MM-DD format
   playerBlocklist?: string[];
 }
 

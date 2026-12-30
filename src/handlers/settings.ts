@@ -1,4 +1,5 @@
-import { MessageFlags, userMention } from 'discord.js';
+import { format as formatDate, isValid as isValidDate, parse as parseDate } from 'date-fns';
+import { MessageFlags, time, userMention } from 'discord.js';
 
 import { getChannelSettings, removeNickname, setChannelSettings } from '../data.ts';
 import { assertModerator } from './utils.ts';
@@ -20,11 +21,14 @@ export async function handleShowSettings(
 
   const settings = await getChannelSettings(guildId, channelId);
 
+  const minDateParsed = settings?.minDate ? new Date(settings.minDate) : undefined;
+
   const contentLines: string[] = [
     '### Current settings for this channel:',
     `- Fail score: ${settings?.failScore ?? 'unset'}`,
     `- Sort mode: ${settings?.sortMode ?? 'unset'}`,
     `- Minimum plays: ${settings?.minPlays ?? 'unset'}`,
+    `- Minimum date cutoff: ${minDateParsed ? time(minDateParsed, 's') : 'unset'}`,
     '### Blocked players:',
   ];
 
@@ -82,8 +86,14 @@ export async function handleSetSettings(
   const failScore = interaction.options.getInteger('fail-score', false) ?? undefined;
   const sortMode = (interaction.options.getString('sort-mode', false) as SortMode) ?? undefined;
   const minPlays = interaction.options.getInteger('min-plays', false) ?? undefined;
+  const minDateRaw = interaction.options.getString('min-date', false) ?? undefined;
 
-  if (failScore === undefined && sortMode === undefined && minPlays === undefined) {
+  if (
+    failScore === undefined &&
+    sortMode === undefined &&
+    minPlays === undefined &&
+    minDateRaw === undefined
+  ) {
     await interaction.reply({
       content: 'No settings provided to set.',
       flags: MessageFlags.Ephemeral,
@@ -103,6 +113,18 @@ export async function handleSetSettings(
   if (failScore) newSettings.failScore = failScore;
   if (sortMode) newSettings.sortMode = sortMode;
   if (minPlays) newSettings.minPlays = minPlays;
+  if (minDateRaw) {
+    const parsedDate = parseDate(minDateRaw, 'y-M-d', new Date()); // y-M-d format allows for non-padded numbers
+    if (!isValidDate(parsedDate)) {
+      await interaction.reply({
+        content: 'Invalid date format. Please use YYYY-MM-DD.',
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+    const parsedDateString = formatDate(parsedDate, 'yyyy-MM-dd'); // Convert to YYYY-MM-DD format
+    newSettings.minDate = parsedDateString;
+  }
 
   logger.info({ newSettings }, 'Setting channel settings');
   await setChannelSettings(newSettings);
@@ -138,6 +160,8 @@ export async function handleUnsetSettings(
     settings.sortMode = undefined;
   } else if (subCommand === 'min-plays') {
     settings.minPlays = undefined;
+  } else if (subCommand === 'min-date') {
+    settings.minDate = undefined;
   }
 
   logger.info({ settings }, 'Unsetting channel setting');

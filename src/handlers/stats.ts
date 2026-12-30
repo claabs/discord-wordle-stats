@@ -350,6 +350,7 @@ export async function handleStats(
     channelSettings?.minPlays ??
     DEFAULT_MIN_PLAYS;
   const playerBlocklist = channelSettings?.playerBlocklist ?? [];
+  const minTimestamp = channelSettings?.minDate ? new Date(channelSettings.minDate).getTime() : 0;
 
   await interaction.deferReply({
     flags: isDev ? MessageFlags.Ephemeral : undefined,
@@ -357,7 +358,9 @@ export async function handleStats(
 
   await saveHistoricalResults({ logger, ignoreCache, historyDays, guildId, channel });
 
-  const results = await getResults(guildId, channelId);
+  const allResults = await getResults(guildId, channelId);
+  // Filter results based on the minimum date cutoff
+  const results = allResults.filter((r) => r.timestamp >= minTimestamp);
 
   const latestResult = getLatestResult(results);
 
@@ -452,18 +455,20 @@ export async function handleResultsMessageCreated(
     guildId,
     channel,
   });
-
-  const results = await getResults(guildId, channelId);
-
-  const latestResult = getLatestResult(results);
-
-  await matchNicknames(results, guildId, channel);
-
   const channelSettings = await getChannelSettings(guildId, channelId);
 
   const failScore = channelSettings?.failScore ?? DEFAULT_FAIL_SCORE;
   const minPlays = channelSettings?.minPlays ?? DEFAULT_MIN_PLAYS;
   const playerBlocklist = channelSettings?.playerBlocklist ?? [];
+  const minTimestamp = channelSettings?.minDate ? new Date(channelSettings.minDate).getTime() : 0;
+
+  const allResults = await getResults(guildId, channelId);
+  // Filter results based on the minimum date cutoff
+  const results = allResults.filter((r) => r.timestamp >= minTimestamp);
+
+  const latestResult = getLatestResult(results);
+
+  await matchNicknames(results, guildId, channel);
 
   logger.info({ resultsCount: results.length }, 'Calculating scores for ranking change');
   const newUserStats = await calculateAverageScores(
