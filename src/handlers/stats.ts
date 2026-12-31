@@ -428,7 +428,7 @@ export async function handleStats(
     );
   }
 
-  if (canSendMessage(interaction.channel)) {
+  if (!canSendMessage(interaction.channel)) {
     contentLines.push(
       `-# btw, this bot can now reply to the daily results when the ranks change. Add the new Send Messages permission with /invite`,
     );
